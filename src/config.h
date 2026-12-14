@@ -30,7 +30,7 @@ typedef struct {
 typedef struct {
     /* [machine] */
     CpcModel model;
-    int      memory_kb;     /* 64, 128, 256, 512, or 576 */
+    int      memory_kb;     /* see config_memory_kb_valid(): 64-576, or up to 4160 */
     CrtcType crtc_type;     /* auto or explicit Type 0..3 */
     FallbackInput fallback_input;   /* primary host input: joystick | amx_mouse */
     bool     joystick_hidapi;       /* SDL direct HID backend; applied at startup */
@@ -221,6 +221,14 @@ int config_load_from(Config *cfg, const char *path_override);
 void config_defaults(Config *cfg);
 bool config_parse_crtc_type(const char *value, CrtcType *type);
 const char *config_crtc_type_name(CrtcType type);
+
+/* RAM sizes (KB) accepted by memory= and --memory: 64, 128, 256, 512 or 576
+ * (DK'tronics banking), or any multiple of 64 from 640 to 4160 for the
+ * Yarek 4 MB expansion (4160 = 64 KB base + the full 4 MB). */
+#define CONFIG_MEMORY_KB_MAX 4160
+#define CONFIG_MEMORY_KB_HELP \
+    "64, 128, 256, 512, 576, or a multiple of 64 from 640 to 4160"
+bool config_memory_kb_valid(int kb);
 
 /* Write current cfg back to ~/.config/1984/1984.conf. */
 int config_save(const Config *cfg);

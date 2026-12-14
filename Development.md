@@ -12,7 +12,7 @@ Each source file maps to one hardware component:
 | File | Component |
 |------|-----------|
 | `src/z80.c` / `z80.h` | Z80 CPU — full documented instruction set plus undocumented IX/IY half-register ops, all prefixes (CB/DD/ED/FD), interrupts IM0/1/2 |
-| `src/mem.c` / `mem.h` | Memory map — lower/upper ROM overlay, 32 expansion ROM slots, 6128 RAM banking via Gate Array, configurable RAM 64–576 KB |
+| `src/mem.c` / `mem.h` | Memory map — lower/upper ROM overlay, 32 expansion ROM slots, 6128 RAM banking via Gate Array, configurable RAM 64–4160 KB (DK'tronics and Yarek 4 MB banking) |
 | `src/crtc.c` / `crtc.h` | MC6845 CRTC — horizontal/vertical timing, MA/RA address generation, display enable |
 | `src/gate_array.c` / `gate_array.h` | Gate Array — screen mode, ink palette (32 hardware colours), ROM enables, interrupt counter |
 | `src/ppi.c` / `ppi.h` | 8255 PPI — keyboard row selection, vsync feedback, PSG control routing |
@@ -99,6 +99,8 @@ RAM is configurable from 64 KB (464/664 default) up to 576 KB (DK'tronics ceilin
 **Banking.** When the Gate Array receives a byte with bits[7:6] = `11` (port 0x7Fxx), it is a RAM banking command. `Mem.ram_bank` stores bits[5:0] of that byte. All three models honour this command; on real hardware only the 6128 supports it, but the emulator enables banking on the 464 and 664 as well when RAM is expanded beyond 64 KB.
 
 The 8 banking modes (bits[2:0]) use a fixed page-to-region lookup table (not a raw page index). Bits[5:3] select a 64 KB expansion bank for DK'tronics-compatible expansion. The standard DK'tronics hardware supports up to 576 KB: 64 KB base (romb0–3) + 8 expansion banks × 64 KB (RAM_bank 0–7, where bank 0 is the standard 6128 extra 64 KB).
+
+Above 576 KB (`ram_size > RAM_DKTRONICS_MAX`) the Yarek 4 MB scheme applies: the port's address bits A10–A8, inverted, are the upper three bits of the 64 KB bank number (`&7Fxx` = 0, `&7Exx` = 1, … `&78xx` = 7). `gate_array_bus_write()` packs them into `Mem.ram_bank` bits[8:6], so `ram_bank` is a `u16`; bank *n* (0–63) lives at offset (*n* + 1) × 64 KB, up to `RAM_SIZE` = 4160 KB. A bank beyond `ram_size` maps bank 0. Up to 576 KB the old decoding is kept unchanged. SNA files keep bits[5:0] in header byte 0x41 and the 512 KB group in an `MMRX` chunk (see the comment at the top of `snapshot.c`).
 
 **Upper ROM slots.** `mem_read()` resolves the upper ROM in priority order:
 
@@ -213,7 +215,7 @@ The overlay triggers a **cold boot** (ROM reload + `cpc_reset`) automatically wh
 
 `config_default_diag()` returns the compiled-in path for `AmstradDiagLower.rom` (`~/.config/1984/roms/AmstradDiagLower.rom`). Used by the overlay's Diag Cart toggle to resolve the ROM path without hardcoding the filename in the UI layer.
 
-**`memory_kb`** accepts 64, 128, 256, 512, or 576. The 464 and 664 default is 64; the 6128 default is 128. Values outside this set are rejected and the previous value is kept. The field is written directly to `Mem.ram_size` (in bytes) at startup and on every cold boot.
+**`memory_kb`** accepts 64, 128, 256, 512, or 576, or any multiple of 64 from 640 to 4160 (`config_memory_kb_valid()`). The 464 and 664 default is 64; the 6128 default is 128. Values outside this set are rejected and the previous value is kept. The field is written directly to `Mem.ram_size` (in bytes) at startup and on every cold boot.
 
 **CLI ROM slot overrides.** `--rom-slot=N:PATH` (repeatable) loads a ROM into slot N after the config-based expansion ROMs are applied. This lets you test or launch with a specific ROM without modifying `1984.conf`. CLI overrides win over config-file assignments for the same slot.
 
@@ -229,7 +231,7 @@ The overlay triggers a **cold boot** (ROM reload + `cpc_reset`) automatically wh
 |------|--------|
 | `--464` / `--664` / `--6128` | Force the CPC model |
 | `--dd1` | Enable the DDI-1 floppy interface (464 only) |
-| `--memory=KB` | RAM size: 64, 128, 256, 512, 576 (also 768 / 1024 via overlay) |
+| `--memory=KB` | RAM size: 64, 128, 256, 512, 576, or a multiple of 64 up to 4160 (Yarek 4 MB) |
 | `--config=PATH` | Read from PATH instead of `~/.config/1984/1984.conf` |
 | `--rom-os=PATH` | Replace the OS (lower) ROM |
 | `--rom-slot=N:PATH` | Load a ROM into upper-ROM slot N (0–31). Repeatable |
@@ -307,7 +309,7 @@ The **Advanced** tab (`OV_TINKER`) is hidden unless `cfg.tinker` is enabled (Gen
 
 The overlay snapshots the Config struct on open. If the user changes any value and then closes (ESC or F9), a "Save changes?" dialog appears. Enter saves to disk; ESC reverts to the snapshot. Switching the model automatically updates RAM size and ROM paths via `config_set_model()`.
 
-The **Memory** row (General tab, row 1) cycles through 64 → 128 → 256 → 512 → 576 → 768 → 1024 KB on Enter for all three models. A memory change sets `dirty = true` and, on save, adds `memory_kb != saved.memory_kb` to the cold boot trigger so `main.c` updates `Mem.ram_size` before calling `cpc_reset()`.
+The **Memory** row (General tab, row 1) cycles through 64 → 128 → 256 → 512 → 576 → 768 → 1024 → 2048 → 4096 → 4160 KB on Enter for all three models (a size set elsewhere steps to the next listed one). A memory change sets `dirty = true` and, on save, adds `memory_kb != saved.memory_kb` to the cold boot trigger so `main.c` updates `Mem.ram_size` before calling `cpc_reset()`.
 
 The **Roms Board** row (General tab, row 3) toggles `cfg.rom_board`. In
 `cpc_build_from_config()`, false suppresses generic user-managed

@@ -202,6 +202,8 @@ void mem_clear_snapshot_roms(Mem *m) {
  *   bits[2:0]  banking mode 0-7 — selects which of 8 page layouts to use
  *   bits[5:3]  expansion bank   — DK'tronics: which 64 KB block maps to
  *                                 romb4-romb7 (0 = standard 6128 extra 64 KB)
+ *   bits[8:6]  Yarek 4 MB 512 KB group (from port A10–A8, see mem.h); not
+ *              part of the MMR byte, 0 on machines up to 576 KB
  *
  * Page layout per mode (from Caprice32 ga_init_banking):
  *   base pages:   romb0=0x00000  romb1=0x04000  romb2=0x08000  romb3=0x0C000
@@ -222,10 +224,10 @@ void mem_clear_snapshot_roms(Mem *m) {
  * Read vs. write asymmetry: upper ROM always overlays the 0xC000 read path
  * (handled in mem_read); writes always go to the banked RAM page (here).
  * Video reads (mem_read_video) bypass ROM and use this function directly. */
-u32 mem_ram_offset_for_config(u8 ram_bank, u16 addr) {
+u32 mem_ram_offset_for_config(u16 ram_bank, u16 addr) {
     u8  mode      = ram_bank & 0x07;
     u8  group     = (ram_bank >> 3) & 0x07;
-    u8  bank_high = (ram_bank >> 6) & 0x03;  /* Yarek upper bank group (0=DK'tronics) */
+    u8  bank_high = (ram_bank >> 6) & 0x07;  /* Yarek 512 KB group (0=DK'tronics) */
     u32 full_bg   = (u32)bank_high * 8u + group;
     u32 extra     = (full_bg + 1u) * 0x10000u;  /* start of romb4-romb7 */
 

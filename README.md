@@ -20,7 +20,8 @@ URL parameters, limitations, and self-hosting instructions.
 
 - Cycle-stepped Z80, MC6845 CRTC, Gate Array, PPI, AY-3-8912, uPD765 floppy,
   cassette, overscan, split-screen, hybrid-mode, and CPC Plus ASIC emulation.
-- Six machine profiles with RAM configurations from 64 KB through 1 MB.
+- Six machine profiles with RAM configurations from 64 KB through 4 MB
+  (DK'tronics and Yarek 4 MB banking).
 - DSK, CDT/TZX, CPR, and SNA v1-v3 media, including persistent floppy writes,
   FORMAT TRACK, snapshot saving, and per-disk autostart choices.
 - SDL3 video, stereo audio, gamepad, joystick, AMX mouse, fullscreen, CRT

@@ -14,15 +14,21 @@
  * Expansion — DK'tronics (≤576 KB): port 0x7Fxx, data bits[5:3] select bank group.
  *   bits[5:3]=0 → standard 6128 extra 64 KB (RAM banks at offset 64–128 KB)
  *   bits[5:3]=1–7 → 7 × 64 KB expansion banks (128–576 KB)
- * Expansion — Yarek/RAM7 (>576 KB): port address bits A10–A8 carry the upper
- *   bank group (bank_high). Port 0x7Fxx = bank_high 0 (DK'tronics compatible).
- *   Port 0x7Exx = bank_high 1 (576–1088 KB), 0x7Dxx = 2, 0x7Cxx = 3.
- *   Full bank group = bank_high*8 + data_bits[5:3]; max 1024 KB with bank_high≤1.
+ * Expansion — Yarek 4 MB (>576 KB): OUT &7xxx,&C0+ with the port's address
+ *   bits A10–A8 carrying the upper three bits of the 64 KB bank number,
+ *   inverted (CPCWiki "CPC4MB": port %0111 1bbb xxxx xxxx, data %11bb bccc):
+ *     bank (0–63) = ((~A10..A8) & 7) << 3 | data bits[5:3]
+ *   Port 0x7Fxx = 512 KB group 0 (DK'tronics compatible), 0x7Exx = group 1,
+ *   ..., 0x78xx = group 7. Bank n is stored at offset (n + 1) * 64 KB, so a
+ *   CPC with the full 4 MB has 64 KB + 64 × 64 KB = 4160 KB.
+ *   The group lives in ram_bank bits[8:6] (bank_high); bits[5:0] are the
+ *   data bits as written. Only decoded when ram_size > 576 KB, so smaller
+ *   machines keep their old behaviour.
  */
-
 #define ROM_OS_SIZE    0x4000
 #define ROM_BASIC_SIZE 0x4000
-#define RAM_SIZE       0x100000  /* 1024 KB max (Yarek ceiling); actual usable size is Mem.ram_size */
+#define RAM_SIZE       0x410000  /* 4160 KB max (6128 + Yarek 4 MB); actual usable size is Mem.ram_size */
+#define RAM_DKTRONICS_MAX 0x90000 /* 576 KB: above this the Yarek A10–A8 bits are decoded */
 #define ROM_EXT_COUNT  32        /* expansion ROM slots 0-31 */
 #define SNAPSHOT_ROM_COUNT 256   /* RASM RM00-RMFF upper-ROM chunks */
 
@@ -44,7 +50,8 @@ typedef struct Mem {
     bool lower_rom_enabled;
     bool upper_rom_enabled;
     u8   upper_rom_select;  /* current upper ROM slot (written via port 0xDFxx) */
-    u8   ram_bank;          /* 6128 banking config (Gate Array port 0x7F) */
+    u16  ram_bank;          /* banking config: bits[5:0] = MMR data bits (group<<3 | mode),
+                               bits[8:6] = Yarek 512 KB group from port A10–A8 */
     /* When non-NULL and the lower ROM is enabled, reads in 0x0000-0x3FFF
      * come from this buffer instead of rom_os. Used by the M4 board's
      * C_ROMLOW (0x433D) "hack low rom" mode that FUZIX v2.0.7+ uses to
@@ -86,7 +93,7 @@ void mem_plus_reset_mapping(Mem *m);
 void mem_plus_set_rmr2(Mem *m, u8 value);
 void mem_plus_select_upper_rom(Mem *m, u8 value);
 u32  mem_ram_offset(const Mem *m, u16 addr);
-u32  mem_ram_offset_for_config(u8 ram_bank, u16 addr);
+u32  mem_ram_offset_for_config(u16 ram_bank, u16 addr);
 int  mem_visible_ram_bank(const Mem *m, u16 addr);
 int  mem_visible_rom_bank(const Mem *m, u16 addr);
 u8   mem_read(Mem *m, u16 addr);

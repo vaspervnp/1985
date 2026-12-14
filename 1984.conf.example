@@ -5,7 +5,9 @@
 [machine]
 # CPC model: 464 or 6128
 model=6128
-# RAM size in KB: 64 (CPC 464) or 128 (CPC 6128)
+# RAM size in KB: 64 (CPC 464) or 128 (CPC 6128) by default. Expansions:
+# 256, 512, 576 (DK'tronics), or a multiple of 64 up to 4160 (Yarek 4 MB:
+# 1024, 2048, 4096, 4160)
 memory=128
 
 [roms]

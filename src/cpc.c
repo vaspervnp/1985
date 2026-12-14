@@ -404,7 +404,16 @@ static void gate_array_bus_write(CPC *cpc, u16 port, u8 val) {
     cpc->mem.upper_rom_enabled = cpc->ga.upper_rom;
 
     if ((val & 0xC0) == 0xC0 && cpc->mem.ram_size > 0x10000) {
-        u8 bank_high = ((hi & 0xFC) == 0x7C) ? ((~hi) & 0x03) : 0;
+        /* Yarek 4 MB: port A10-A8, inverted, select the 512 KB group
+         * (&7Fxx = 0 ... &78xx = 7; see mem.h). Up to 576 KB keep the old
+         * decoding exactly: &7Cxx-&7Exx name groups that cannot exist, so
+         * they fall back to bank 0 below, and everything else is plain
+         * DK'tronics. */
+        u8 bank_high;
+        if (cpc->mem.ram_size > RAM_DKTRONICS_MAX)
+            bank_high = (u8)((~hi) & 0x07);
+        else
+            bank_high = ((hi & 0xFC) == 0x7C) ? ((~hi) & 0x03) : 0;
         u8 mode  = val & 0x07;
         u8 group = (val >> 3) & 0x07;
         u32 full_bg = (u32)bank_high * 8u + (u32)group;
@@ -412,9 +421,9 @@ static void gate_array_bus_write(CPC *cpc, u16 port, u8 val) {
             group     = 0;
             bank_high = 0;
         }
-        cpc->mem.ram_bank = (u8)((bank_high << 6) | (group << 3) | mode);
+        cpc->mem.ram_bank = (u16)((bank_high << 6) | (group << 3) | mode);
         if (dbg_getenv("ONE_K_TRACE_BANK"))
-            fprintf(stderr, "[BANK] ram_bank=%02X (group=%u mode=%u bank_high=%u) PC=%04X\n",
+            fprintf(stderr, "[BANK] ram_bank=%03X (group=%u mode=%u bank_high=%u) PC=%04X\n",
                     cpc->mem.ram_bank, group, mode, bank_high, cpc->cpu.pc);
     }
 }
@@ -766,7 +775,7 @@ static void bus_io_write(void *ctx, u16 port, u8 val) {
             u8  dest_bank   = cpc->cpu.a;
             u8  source_bank = (u8)(cpc->cpu.iy & 0xFF);
             u16 retaddr     = cpc->cpu.ix;
-            u8  saved_bank  = cpc->mem.ram_bank;
+            u16 saved_bank  = cpc->mem.ram_bank;
 
             if ((dest_bank & 0xC0) == 0xC0)
                 cpc->mem.ram_bank = dest_bank & 0x3F;

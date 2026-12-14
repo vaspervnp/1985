@@ -35,6 +35,13 @@ static const char *config_home_env(void) {
     return NULL;
 }
 
+bool config_memory_kb_valid(int kb) {
+    if (kb == 64 || kb == 128 || kb == 256 || kb == 512 || kb == 576)
+        return true;
+    /* Yarek 4 MB: every extra 64 KB bank is addressable (mem.h). */
+    return kb > 576 && kb <= CONFIG_MEMORY_KB_MAX && kb % 64 == 0;
+}
+
 bool config_parse_crtc_type(const char *value, CrtcType *type) {
     if (!value || !type)
         return false;
@@ -458,7 +465,9 @@ static void config_create_default(const char *path) {
         "[machine]\n"
         "# CPC model: 464, 664, 6128, 464plus, 6128plus or gx4000\n"
         "model=6128\n"
-        "# RAM size in KB: GX4000 is fixed at 64; CPC computers allow expansions\n"
+        "# RAM size in KB: GX4000 is fixed at 64; CPC computers allow expansions:\n"
+        "# 64, 128, 256, 512, 576 (DK'tronics) or a multiple of 64 up to 4160\n"
+        "# (Yarek 4 MB: 1024, 2048, 4096, 4160)\n"
         "memory=128\n"
         "# CRTC implementation: auto, type0, type1, type2 or type3\n"
         "crtc=auto\n"
@@ -685,8 +694,7 @@ int config_load_from(Config *cfg, const char *path_override) {
                 else { fprintf(stderr, "1984.conf:%d: unknown model '%s', using default\n", lineno, val); }
             } else if (!strcmp(key, "memory")) {
                 int kb = atoi(val);
-                if (kb == 64 || kb == 128 || kb == 256 || kb == 512 || kb == 576
-                        || kb == 768 || kb == 1024)
+                if (config_memory_kb_valid(kb))
                     cfg->memory_kb = kb;
                 else { fprintf(stderr, "1984.conf:%d: invalid memory '%s', using default (%d KB)\n", lineno, val, cfg->memory_kb); }
             } else if (!strcmp(key, "crtc")) {
