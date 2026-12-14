@@ -362,7 +362,10 @@ static void sync_sock_mem(M4 *m, int s) {
     }
     if (active >= 0) {
         u8 *src = &m->sock_mem[active * 16];
-        for (int slot = 0; slot < 16; slot++) {
+        /* Never over slot 0: it holds the answer of C_NETHOSTIP, and a
+         * lookup beside one open socket (a server waiting in accept) would
+         * read that socket's status instead of its own. */
+        for (int slot = 1; slot < 16; slot++) {
             if (slot == active) continue;
             memcpy(&m->sock_mem[slot * 16], src, 16);
         }

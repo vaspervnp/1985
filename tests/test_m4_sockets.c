@@ -63,6 +63,23 @@ int main(void) {
         assert(board.sockets[s].status == 3);
         p = command(0x4333, &s, 1);
     }
+    /* a name looked up while one socket waits in accept: socket 0 keeps
+     * the lookup's answer (the single open socket's status was copied over
+     * it, and linpk beside hellendb said "host not found") */
+    {
+        const u8 *q = command(0x4331, NULL, 0);
+        u8 s = q[0];
+        u8 bind_args[7] = { s, 0, 0, 0, 0, (u8)46125, 46125 >> 8 };
+        assert(command(0x4338, bind_args, 7)[0] == 0);
+        assert(command(0x4339, &s, 1)[0] == 0);
+        assert(command(0x433A, &s, 1)[0] == 0);
+        command(0x4336, "localhost", 10);
+        m4_tick(&board);
+        assert(board.sock_mem[0] == 0);
+        assert(board.sock_mem[4] == 1 && board.sock_mem[7] == 127);
+        assert(board.sock_mem[s * 16] == 4);
+        command(0x4333, &s, 1);
+    }
     /* binding a port in use fails */
     int busy = socket(AF_INET, SOCK_STREAM, 0);
     struct sockaddr_in sa = {0};
