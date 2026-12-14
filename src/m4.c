@@ -375,7 +375,7 @@ static void net_close_socket(M4 *m, int s) {
 #ifdef __EMSCRIPTEN__
         m4_web_close(m->sockets[s].fd);
 #else
-        close(m->sockets[s].fd);
+        sock_close(m->sockets[s].fd);
 #endif
     memset(&m->sockets[s], 0, sizeof(m->sockets[s]));
     m->sockets[s].fd     = -1;
@@ -463,6 +463,30 @@ static void net_poll_socket(M4 *m, int s) {
     return;
 #else
     if (sk->fd < 0) return;
+    if (sk->accepting) {
+        /* Like the real M4, the listening socket itself becomes the
+         * connection once a peer arrives. */
+        struct sockaddr_in sa;
+        socklen_t sl = sizeof(sa);
+        int c = (int)accept(sk->fd, (struct sockaddr *)&sa, &sl);
+        if (c >= 0) {
+            int one = 1;
+            sock_set_nonblocking(c);
+            setsockopt(c, IPPROTO_TCP, TCP_NODELAY, (char *)&one, sizeof(one));
+            sock_close(sk->fd);
+            sk->fd = c;
+            sk->accepting = false;
+            m4_ip_reverse(sk->peer_ip, (const u8 *)&sa.sin_addr.s_addr);
+            sk->peer_port = ntohs(sa.sin_port);
+            sk->rx_count = 0;
+            sk->status = 0;
+        } else if (!sock_would_block()) {
+            sk->accepting = false;
+            sk->status = 240;
+        }
+        sync_sock_mem(m, s);
+        return;
+    }
     if (sk->connecting) {
         struct pollfd pfd = { .fd = sk->fd, .events = POLLOUT };
         int r = poll(&pfd, 1, 0);
@@ -1746,9 +1770,72 @@ bool m4_ackport_write(M4 *m, Mem *mem) {
         break;
     }
 
+#ifndef __EMSCRIPTEN__
+    case C_NETBIND: {
+        /* Args: socket, IP (4 bytes, M4 order; 0 = any), port (LE). */
+        leds_ping_m4_net();
+        u8 ok = 0xFF;
+        if (plen >= 7) {
+            int s = p[0];
+            if (s > 0 && s < M4_NSOCKS && m->sockets[s].fd >= 0) {
+                struct sockaddr_in sa = {0};
+                u8 ip[4];
+                int one = 1;
+                sa.sin_family = AF_INET;
+                m4_ip_reverse(ip, &p[1]);
+                memcpy(&sa.sin_addr.s_addr, ip, 4);
+                sa.sin_port = htons((u16)p[5] | ((u16)p[6] << 8));
+                setsockopt(m->sockets[s].fd, SOL_SOCKET, SO_REUSEADDR,
+                           (char *)&one, sizeof(one));
+                if (bind(m->sockets[s].fd, (struct sockaddr *)&sa, sizeof(sa)) == 0)
+                    ok = 0;
+                m->sockets[s].lastcmd = 0;
+                sync_sock_mem(m, s);
+            }
+        }
+        err = M4_OK;
+        resp_u8(m, &roff, ok);
+        break;
+    }
+
+    case C_NETLISTEN: {
+        leds_ping_m4_net();
+        u8 ok = 0xFF;
+        if (plen >= 1) {
+            int s = p[0];
+            if (s > 0 && s < M4_NSOCKS && m->sockets[s].fd >= 0
+                    && listen(m->sockets[s].fd, 1) == 0)
+                ok = 0;
+        }
+        err = M4_OK;
+        resp_u8(m, &roff, ok);
+        break;
+    }
+
+    case C_NETACCEPT: {
+        /* Status 4 until a peer connects (polled in net_poll_socket), then 0
+         * with the peer's address in sock_info. */
+        leds_ping_m4_net();
+        u8 ok = 0xFF;
+        if (plen >= 1) {
+            int s = p[0];
+            if (s > 0 && s < M4_NSOCKS && m->sockets[s].fd >= 0) {
+                m->sockets[s].accepting = true;
+                m->sockets[s].status = 4;
+                m->sockets[s].lastcmd = 0;
+                sync_sock_mem(m, s);
+                ok = 0;
+            }
+        }
+        err = M4_OK;
+        resp_u8(m, &roff, ok);
+        break;
+    }
+#else
     case C_NETBIND:
     case C_NETLISTEN:
     case C_NETACCEPT:
+#endif
     case C_HTTPGET:
     case C_HTTPGETMEM:
         err = M4_ERR_NOTSUP;

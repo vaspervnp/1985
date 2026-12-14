@@ -44,6 +44,7 @@ typedef struct {
     u8   peer_ip[4];         /* matches sock_info+4 */
     u16  peer_port;          /* matches sock_info+8 */
     bool connecting;         /* a non-blocking connect is in progress */
+    bool accepting;          /* C_NETACCEPT: waiting for a peer (status 4) */
     bool telnet_mode;        /* port 23: strip telnet IAC sequences on recv */
 } M4Socket;
 
