@@ -48,7 +48,19 @@ Boot as a 64 KB GX4000 using the configured CPR cartridge (overrides config).
 Enable the DDI-1 floppy interface on the CPC 464 (overrides config).
 .TP
 .BI --memory= KB
-RAM size in kilobytes: 64, 128, 256, 512 or 576 (overrides config).
+RAM size in kilobytes (overrides config): 64, 128, 256, 512 or 576
+(DK'tronics banking), or a multiple of 64 from 640 to 4160 for the Yarek
+4 MB expansion, such as 1024, 2048, 4096 or 4160 (the full 4 MB on top of
+the 64 KB base).
+Above 576 KB, port address bits A10\(enA8 of the RAM configuration
+.B OUT
+select the 512 KB group:
+.B &7Fxx
+is the first,
+.B &7Exx
+the second, down to
+.B &78xx
+for the eighth.
 .SS Files
 .TP
 .BI --config= PATH

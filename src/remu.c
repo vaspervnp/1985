@@ -338,7 +338,7 @@ static void safe_name(const char *input, char *output, size_t size) {
 
 static void export_symbol(const Symbol *symbol, int mmr_match, void *userdata) {
     RemuBuilder *builder = userdata;
-    u8 ram_bank = mmr_match >= 0 ? (u8)mmr_match : builder->cpc->mem.ram_bank;
+    u16 ram_bank = mmr_match >= 0 ? (u16)mmr_match : builder->cpc->mem.ram_bank;
     u32 off = mem_ram_offset_for_config(ram_bank, symbol->addr);
     if (off >= (u32)builder->cpc->mem.ram_size) return;
     char name[256];

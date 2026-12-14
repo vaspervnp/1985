@@ -36,7 +36,7 @@ int symbols_load(const char *path, int mmr_match);
  *  - no symbol exists with the right MMR in the closing-cap window
  *    (`max_offset`; pass 0 for the default of 0x100)
  * Result is owned by the symbol table; do not free. */
-const Symbol *symbols_lookup(u16 addr, u8 ram_bank, u16 max_offset);
+const Symbol *symbols_lookup(u16 addr, u16 ram_bank, u16 max_offset);
 
 /* Exact name match across all loaded maps. */
 const Symbol *symbols_lookup_name(const char *name);
@@ -44,7 +44,7 @@ const Symbol *symbols_lookup_name(const char *name);
 /* Convenience: write "symname" or "symname+0xNN" into `out` for the
  * given (addr, ram_bank). Writes empty string when no match. Always
  * NUL-terminates if out_sz > 0. */
-void symbols_format(u16 addr, u8 ram_bank, char *out, size_t out_sz);
+void symbols_format(u16 addr, u16 ram_bank, char *out, size_t out_sz);
 
 /* True iff at least one symbol is loaded. Lets call sites cheaply
  * skip the whole annotation path. */

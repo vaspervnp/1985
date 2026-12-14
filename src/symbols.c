@@ -258,7 +258,7 @@ static ssize_t bsearch_floor(const Symbol *a, size_t n, u16 target) {
     return best;
 }
 
-const Symbol *symbols_lookup(u16 addr, u8 ram_bank, u16 max_offset) {
+const Symbol *symbols_lookup(u16 addr, u16 ram_bank, u16 max_offset) {
     if (!g_maps) return NULL;
     if (max_offset == 0) max_offset = 0x100;
 
@@ -310,7 +310,7 @@ const Symbol *symbols_lookup_name(const char *name) {
     return NULL;
 }
 
-void symbols_format(u16 addr, u8 ram_bank, char *out, size_t out_sz) {
+void symbols_format(u16 addr, u16 ram_bank, char *out, size_t out_sz) {
     if (out_sz == 0) return;
     out[0] = '\0';
     if (!g_maps) return;

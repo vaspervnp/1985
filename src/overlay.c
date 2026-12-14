@@ -1683,16 +1683,20 @@ static void activate_item(Overlay *ov, SDL_Keymod mods) {
             break;
         }
         case 1: {
-            /* Memory — cycle through valid sizes for the current model. */
+            /* Memory — cycle through valid sizes for the current model.
+             * Above 576 KB the Yarek 4 MB scheme takes over (mem.h); the
+             * config file and --memory also take any multiple of 64 KB in
+             * between, so step to the next listed size above the current. */
             if (cpc_model_is_console(ov->cfg->model))
                 break;
-            static const int sizes[] = { 64, 128, 256, 512, 576, 768, 1024 };
+            static const int sizes[] = { 64, 128, 256, 512, 576, 768, 1024,
+                                         2048, 4096, 4160 };
             int n = (int)(sizeof(sizes) / sizeof(sizes[0]));
             int min_idx = cpc_model_is_128k(ov->cfg->model) ? 1 : 0;
-            int cur = min_idx;
+            int next = min_idx;
             for (int i = min_idx; i < n; i++)
-                if (sizes[i] == ov->cfg->memory_kb) { cur = i; break; }
-            ov->cfg->memory_kb = sizes[min_idx + (cur - min_idx + 1) % (n - min_idx)];
+                if (sizes[i] > ov->cfg->memory_kb) { next = i; break; }
+            ov->cfg->memory_kb = sizes[next];
             ov->dirty = true;
             break;
         }

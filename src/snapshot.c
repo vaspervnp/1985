@@ -37,6 +37,26 @@ static u32 le32(const u8 *p) {
 #define SNA_V3_GA_SL_COUNT      0xB3
 #define SNA_V3_Z80_INT_PENDING  0xB4
 
+/* RAM above 576 KB (Yarek 4 MB expansion, see mem.h).
+ *
+ * The SNA format itself only describes DK'tronics-compatible RAM: a v3
+ * header's dump-size field (0x6B-0x6C, in KB) is meant to say 64 or 128, and
+ * the MEM0-MEM8 chunks top out at 576 KB. ACE stores larger expansions in
+ * extra "MXnn" chunks (nn = hex 64 KB block number, up to MX40 for 4160 KB);
+ * we load those. We save the way we always have: one flat dump of the whole
+ * of Mem.ram, with its size in KB at 0x6B (4160 still fits the 16-bit
+ * field). We read such files back in full; other emulators may stop at the
+ * size they support. WinAPE, for one, does not keep RAM above 576 KB in its
+ * snapshots at all.
+ *
+ * The RAM configuration byte at 0x41 holds only the MMR data bits. The
+ * Yarek 512 KB group (port A10-A8) is not part of it, so when it is
+ * non-zero we save it in this one-byte chunk (0 = &7Fxx ... 7 = &78xx) and
+ * restore it on load. The chunk is ours; readers that do not know it skip
+ * it, as SNA v3 requires, and then map the bank as if from &7Fxx. Snapshots
+ * of machines up to 576 KB never contain it. */
+#define SNA_YAREK_GROUP_CHUNK   "MMRX"
+
 static u16 crtc_restore_next_row(const CRTC *crtc, u16 row_start) {
     if (crtc->vlc == crtc->reg[9] && crtc->reg[1] != 0 &&
         crtc->hcc >= crtc->reg[1])
@@ -128,8 +148,10 @@ static int load_chunks(FILE *f, CPC *cpc, const char *path,
         if (mem_index < 0) mem_index = extended_memory_chunk_index(header);
         int rom_bank = rom_chunk_bank(header);
         bool opaque_debug = is_opaque_debug_chunk(header);
+        bool yarek_group = memcmp(header, SNA_YAREK_GROUP_CHUNK, 4) == 0;
         bool known = mem_index >= 0 || rom_bank >= 0 ||
-                     memcmp(header, "REMU", 4) == 0 || opaque_debug;
+                     memcmp(header, "REMU", 4) == 0 || opaque_debug ||
+                     yarek_group;
         if (!known) {
             u8 discard[4096];
             u32 remaining = length;
@@ -184,6 +206,11 @@ static int load_chunks(FILE *f, CPC *cpc, const char *path,
                 free(payload);
                 return -1;
             }
+        } else if (yarek_group) {
+            /* Header 0x41 has already set bits[5:0]; add the 512 KB group. */
+            if (length >= 1)
+                cpc->mem.ram_bank = (u16)((cpc->mem.ram_bank & 0x3F) |
+                                          ((payload[0] & 0x07) << 6));
         } else if (opaque_debug) {
             if (!remu_preserve_opaque_chunk(&cpc->remu_debug, header,
                                             payload, length)) {
@@ -282,8 +309,8 @@ int snapshot_load(CPC *cpc, const char *path) {
     ga_refresh_palette(&cpc->ga);
 
     /* GA RAM-cfg byte at 0x41 (lower 6 bits = group<<3 | mode in our ram_bank).
-     * Our ram_bank also packs bank_high in bits[7:6]; for standard 128 K SNA
-     * (no Yarek extension banks) bank_high stays 0. */
+     * Our ram_bank also packs the Yarek 512 KB group in bits[8:6]; it starts
+     * at 0 and an MMRX chunk, if present, sets it (see the top of the file). */
     cpc->mem.ram_bank = hdr[0x41] & 0x3F;
 
     /* ---- CRTC ---- */
@@ -409,6 +436,13 @@ int snapshot_load(CPC *cpc, const char *path) {
     if (chunked_memory) {
         cpc->mem.ram_size = (int)want;
         ram_kb = (u16)(want / 1024);
+    }
+    /* A restored Yarek bank must exist in the restored RAM; otherwise map
+     * bank 0, as an OUT to a missing bank does (gate_array_bus_write). */
+    if (cpc->mem.ram_bank >> 6) {
+        u32 full_bg = (u32)(cpc->mem.ram_bank >> 3) & 0x3Fu;
+        if ((full_bg + 2u) * 0x10000u > (u32)cpc->mem.ram_size)
+            cpc->mem.ram_bank &= 0x07;
     }
 
     fprintf(stderr, "snapshot: loaded '%s' (v%u, %u KB RAM, PC=%04X SP=%04X)\n",
@@ -564,6 +598,15 @@ int snapshot_save(CPC *cpc, const char *path) {
     if (fwrite(hdr, 1, 256, f) != 256 ||
         fwrite(cpc->mem.ram, 1, (size_t)cpc->mem.ram_size, f) != (size_t)cpc->mem.ram_size) {
         fprintf(stderr, "snapshot: write to '%s' failed\n", path);
+        fclose(f);
+        free(remu);
+        return -1;
+    }
+    u8 yarek_group = (u8)((cpc->mem.ram_bank >> 6) & 0x07);
+    if (yarek_group &&
+            write_chunk(f, SNA_YAREK_GROUP_CHUNK, &yarek_group, 1) < 0) {
+        fprintf(stderr, "snapshot: %s write to '%s' failed\n",
+                SNA_YAREK_GROUP_CHUNK, path);
         fclose(f);
         free(remu);
         return -1;

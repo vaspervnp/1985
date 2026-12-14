@@ -12,7 +12,7 @@
 | `--664` | Boot as CPC 664 (overrides config) |
 | `--6128` | Boot as CPC 6128 (overrides config) |
 | `--dd1` | Enable DDI-1 floppy interface on CPC 464 (overrides config) |
-| `--memory=KB` | RAM size: 64, 128, 256, 512 or 576 (overrides config) |
+| `--memory=KB` | RAM size: 64, 128, 256, 512, 576, or a multiple of 64 up to 4160 (Yarek 4 MB: 1024, 2048, 4096, 4160); overrides config |
 | `--disk-a=PATH` | Mount a DSK image in drive A (overrides config) |
 | `--disk-b=PATH` | Mount a DSK image in drive B (overrides config) |
 | `--sdl-fm` | Force the built-in SDL disk browser instead of the platform file dialog |
@@ -153,7 +153,9 @@ automatically. Use `--sdl-fm` to force it for every disk selection. In the
 built-in browser, use Up/Down or Page Up/Page Down to navigate, Enter to open a
 directory or select a DSK, Backspace/Left to move up, and Escape to cancel.
 
-**RAM size** (General → Memory): press Enter to cycle through 64, 128, 256, 512, 576, 768, and 1024 KB. Up to 576 KB uses DK'tronics-compatible banking (Gate Array port 0x7Fxx, data bits[5:3] select the 64 KB bank group). 768 KB and 1024 KB switch to the Yarek/RAM7 extended scheme, where port address bits A10–A8 carry an additional bank group selector: port 0x7Exx adds a second 512 KB block (576–1088 KB range), giving a practical ceiling of 1024 KB with bank_high values 0–1. Banking is supported on all three models. Changing RAM size triggers a cold boot on save.
+**RAM size** (General → Memory): press Enter to cycle through 64, 128, 256, 512, 576, 768, 1024, 2048, 4096, and 4160 KB. The config file and `--memory` also take any other multiple of 64 KB between 576 and 4160. Up to 576 KB uses DK'tronics-compatible banking (Gate Array port 0x7Fxx, data bits[5:3] select the 64 KB bank group). Above 576 KB the emulator follows Yarek's 4 MB expansion: port address bits A10–A8, inverted, add three more bank bits, so `OUT &7Fxx` reaches the first 512 KB (exactly as DK'tronics), `&7Exx` the second, and so on down to `&78xx` for the eighth. The 64 KB bank number is `(7 - (A10..A8)) * 8 + data bits[5:3]`, 0–63, and 4160 KB is the full 4 MB on top of the 64 KB base. Selecting a bank beyond the configured RAM maps bank 0, as on a machine without that RAM. Banking is supported on all three models. Changing RAM size triggers a cold boot on save.
+
+Snapshots of machines above 576 KB still save and load: the whole RAM goes into the SNA as one flat dump (size in KB at header offset 0x6B), and the selected 512 KB group, which the SNA RAM configuration byte cannot hold, goes into a small `MMRX` chunk. Other emulators may load only part of such RAM; WinAPE, for one, keeps no RAM above 576 KB in its snapshots.
 
 **CPC 464 and DD1:** on the 464, the Media tab drives are greyed out by default. Enable **DD1** in the Extensions tab to activate the DDI-1 floppy interface — this enables drive access and loads AMSDOS into ROM slot 7. On the **664 and 6128** the FDC and AMSDOS are built in: drives are always enabled and the DD1 row reads "N/A (built-in FDC)".
 
@@ -396,7 +398,7 @@ On first run a configuration file is created at `~/.config/1984/1984.conf`. You 
 ```ini
 [machine]
 model=6128        # 464, 664, or 6128
-memory=128        # 64, 128, 256, 512, 576, 768, or 1024 KB
+memory=128        # 64, 128, 256, 512, 576, or a multiple of 64 up to 4160 KB
 
 [roms]
 os=~/.config/1984/roms/OS_6128.ROM

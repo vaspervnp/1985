@@ -35,8 +35,8 @@ See [issue-62-fuzix-notes.md](issue-62-fuzix-notes.md) and
 - AY-3-8912 tone, noise, envelope, and sampled-audio playback.
 - Plus ASIC cartridge banking, register lock and mapping, 12-bit palette,
   hardware sprites, soft scroll, raster and split controls, and PSG DMA audio.
-- RAM configurations from 64 KB through 1 MB using DK'TRONICS and Yarek/RAM7
-  banking.
+- RAM configurations from 64 KB through 4 MB (4160 KB) using DK'TRONICS and
+  Yarek 4 MB banking.
 - A 32-slot expansion ROM board, automatic removal of AMSDOS headers from ROM
   images, and board-tagged ROM and image profiles.
 - Amstrad SNA v1-v3 loading and v3 saving, including chunked `MEMx`/`MXxx`

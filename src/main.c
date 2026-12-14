@@ -375,7 +375,9 @@ static void usage(const char *prog, int code) {
         "  --gx4000            Boot as Amstrad GX4000 (overrides config)\n"
         "  --crtc=TYPE         CRTC type: auto, type0, type1, type2 or type3\n"
         "  --dd1               Enable DDI-1 floppy interface on CPC 464 (overrides config)\n"
-        "  --memory=KB         RAM size: 64, 128, 256, 512 or 576 (overrides config)\n"
+        "  --memory=KB         RAM size: 64, 128, 256, 512, 576, or a multiple of 64\n"
+        "                      up to 4160 (Yarek 4 MB: 1024, 2048, 4096, 4160);\n"
+        "                      overrides config\n"
         "  --config=PATH       Use PATH as the config file instead of ~/.config/1984/1984.conf\n"
         "                      (read-only; config_save still targets the default path)\n"
         "  --disk-a=PATH       Mount a DSK image in drive A (overrides config)\n"
@@ -616,8 +618,9 @@ int main(int argc, char *argv[]) {
             dd1_override = true;
         } else if (strncmp(argv[i], "--memory=", 9) == 0 && argv[i][9] != '\0') {
             int kb = atoi(argv[i] + 9);
-            if (kb != 64 && kb != 128 && kb != 256 && kb != 512 && kb != 576) {
-                fprintf(stderr, "%s: --memory=KB must be 64, 128, 256, 512 or 576\n", argv[0]);
+            if (!config_memory_kb_valid(kb)) {
+                fprintf(stderr, "%s: --memory=KB must be " CONFIG_MEMORY_KB_HELP "\n",
+                        argv[0]);
                 return 2;
             }
             memory_override = kb;
