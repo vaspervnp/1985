@@ -466,6 +466,19 @@ static void net_poll_socket(M4 *m, int s) {
     return;
 #else
     if (sk->fd < 0) return;
+    if (sk->tx_len) {
+        /* What C_NETSEND queued when the host socket was full: on as it drains */
+        ssize_t n = send(sk->fd, (const char *)sk->tx, sk->tx_len, MSG_NOSIGNAL);
+        if (n > 0) {
+            memmove(sk->tx, sk->tx + n, sk->tx_len - (size_t)n);
+            sk->tx_len -= (u16)n;
+        } else if (n < 0 && !sock_would_block()) {
+            sk->tx_len = 0;
+            sk->status = 240;
+        }
+        if (!sk->tx_len && sk->status == 2)
+            sk->status = 0;
+    }
     if (sk->accepting) {
         /* Like the real M4, the listening socket itself becomes the
          * connection once a peer arrives. */
@@ -501,7 +514,7 @@ static void net_poll_socket(M4 *m, int s) {
         }
     }
     /* Peek RX bytes available */
-    if (sk->status == 0 || sk->status == 5) {
+    if (sk->status == 0 || sk->status == 2 || sk->status == 5) {
         int avail = 0;
         if (sock_fionread(sk->fd, &avail) == 0) {
             if (avail < 0) avail = 0;
@@ -1651,8 +1664,26 @@ bool m4_ackport_write(M4 *m, Mem *mem) {
 #ifdef __EMSCRIPTEN__
                 if (m4_web_send(s, &p[3], sz) == 0) ok = 0;
 #else
-                ssize_t n = send(m->sockets[s].fd, (const char *)&p[3], sz, MSG_NOSIGNAL);
-                if (n == (ssize_t)sz) ok = 0;
+                /* The connection an accept gives is non-blocking: a send to a peer
+                 * that reads slowly may take part of it, or none. What it does not
+                 * take is kept and sent as the socket drains (net_poll_socket), the
+                 * status "sending" meanwhile, as the board queues it: before, the
+                 * piece was refused and the stream lost bytes (LinCPC's sshd: a
+                 * wrong tag). */
+                M4Socket *sk = &m->sockets[s];
+                ssize_t n = 0;
+                if (!sk->tx_len) {
+                    n = send(sk->fd, (const char *)&p[3], sz, MSG_NOSIGNAL);
+                    if (n < 0 && sock_would_block())
+                        n = 0;
+                }
+                if (n >= 0 && sk->tx_len + (sz - n) <= sizeof(sk->tx)) {
+                    memcpy(sk->tx + sk->tx_len, &p[3 + n], sz - n);
+                    sk->tx_len += (u16)(sz - n);
+                    if (sk->tx_len)
+                        sk->status = 2;
+                    ok = 0;
+                }
 #endif
                 m->sockets[s].lastcmd = 1;
                 sync_sock_mem(m, s);

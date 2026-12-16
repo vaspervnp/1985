@@ -46,6 +46,9 @@ typedef struct {
     bool connecting;         /* a non-blocking connect is in progress */
     bool accepting;          /* C_NETACCEPT: waiting for a peer (status 4) */
     bool telnet_mode;        /* port 23: strip telnet IAC sequences on recv */
+    u16  tx_len;             /* bytes C_NETSEND took that the host socket has not yet:
+                              * sent as it drains, status 2 (sending) meanwhile */
+    u8   tx[8192];
 } M4Socket;
 
 typedef struct {
