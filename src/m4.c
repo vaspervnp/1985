@@ -1054,6 +1054,8 @@ bool m4_ackport_write(M4 *m, Mem *mem) {
                 if (!ff) {
                     open_err = m4_fat_open_error(result);
                 } else {
+                    if (is_write && (mode & 0x20))      /* FA_OPEN_APPEND: at the end */
+                        fat_seek(ff, fat_file_size(ff));
                     m->fds[idx - 1].fatf   = ff;
                     m->fds[idx - 1].in_use = true;
                     open_fd  = (u8)idx;
@@ -1112,6 +1114,9 @@ bool m4_ackport_write(M4 *m, Mem *mem) {
                     if (is_write && open_always && !create_always) {
                         fp = fopen(hostpath, "r+b");
                         if (!fp) fp = fopen(hostpath, "w+b");
+                        /* FA_OPEN_APPEND (0x30): at the end, as FatFs does (it
+                         * wrote over the start of the file) */
+                        if (fp && (mode & 0x20)) fseek(fp, 0, SEEK_END);
                     } else {
                         fp = fopen(hostpath, is_write ? "w+b" : "rb");
                     }
